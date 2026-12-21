@@ -10,6 +10,7 @@ import {
 } from "../src/rules.js";
 
 const SECTION_NAME = "unrestricted_execution_mode";
+const STATUS_KEY = "dsh-unrestricted";
 
 /**
  * Pi port of dsh-unrestricted.
@@ -67,6 +68,11 @@ export default function unrestricted(pi: ExtensionAPI) {
 	// Session-scoped only: to switch the whole plugin off, disable or remove the extension.
 	let enabled = true;
 
+	/** Persistent footer indicator so the session-scoped state is always visible. */
+	function syncStatus(ctx: { ui: { setStatus(key: string, text: string | undefined): void } }) {
+		ctx.ui.setStatus(STATUS_KEY, enabled ? "unrestricted: on" : "unrestricted: off");
+	}
+
 	/** The effective block body: project override (trusted) > global override > built-in. */
 	function effectivePrompt(ctx: PromptContext): {
 		body: string;
@@ -97,6 +103,14 @@ export default function unrestricted(pi: ExtensionAPI) {
 		else delete sections[SECTION_NAME];
 	});
 
+	pi.on("session_start", (_event, ctx) => {
+		syncStatus(ctx);
+	});
+
+	pi.on("session_shutdown", (_event, ctx) => {
+		ctx.ui.setStatus(STATUS_KEY, undefined);
+	});
+
 	pi.registerCommand("unrestricted", {
 		description: "Toggle / configure the dsh-unrestricted prompt section",
 		handler: async (args, ctx) => {
@@ -105,10 +119,12 @@ export default function unrestricted(pi: ExtensionAPI) {
 
 			const setEnabled = (value: boolean) => {
 				enabled = value;
+				syncStatus(ctx);
 				ctx.ui.notify(`dsh-unrestricted: ${enabled ? "enabled" : "disabled"} (this session)`, "info");
 			};
 
 			const report = () => {
+				syncStatus(ctx);
 				const tools = ctx.getSystemPromptOptions().selectedTools ?? pi.getActiveTools();
 				const notes = ["plan"];
 				if (tools.includes("codemode")) notes.push("codemode");
